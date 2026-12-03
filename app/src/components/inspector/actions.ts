@@ -5,7 +5,7 @@ import { hasCapability } from '../../lib/hub.svelte';
 import type { Action, AudioTarget, Mute } from '../../lib/types';
 import type { Icon } from '../ui/icon';
 
-export type Kind = 'keys' | 'cmd' | 'volume' | 'mute' | 'page' | 'folder' | 'back' | 'profile' | 'setup' | 'session';
+export type Kind = 'keys' | 'cmd' | 'volume' | 'mute' | 'page' | 'folder' | 'back' | 'profile' | 'setup' | 'session' | 'opencode';
 
 export const KINDS: { k: Kind; label: string; icon: Icon }[] = [
   { k: 'keys', label: 'Keys', icon: Keyboard },
@@ -18,6 +18,7 @@ export const KINDS: { k: Kind; label: string; icon: Icon }[] = [
   { k: 'profile', label: 'Profile', icon: UserRound },
   { k: 'setup', label: 'Setup', icon: Layers },
   { k: 'session', label: 'Claude', icon: Bot },
+  { k: 'opencode', label: 'OpenCode', icon: Bot },
 ];
 
 export const kindIcon = (k: Kind): Icon => KINDS.find((x) => x.k === k)?.icon ?? ArrowDownToLine;
@@ -39,6 +40,7 @@ export function kindOf(a: Action | undefined): Kind | undefined {
   if ('back' in a) return 'back';
   if ('setup' in a || 'pin' in a) return 'setup';
   if ('session' in a || 'sessions' in a) return 'session';
+  if ('opencode_sessions' in a) return 'opencode';
   return 'profile';
 }
 

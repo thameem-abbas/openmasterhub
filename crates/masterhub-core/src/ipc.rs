@@ -299,8 +299,26 @@ pub enum Status {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenCodeSession {
+    pub id: String,
+    pub name: String,
+    pub state: OpenCodeState,
+}
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenCodeScope { #[default] Local, Remote }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenCodeState { Idle, Working, Attention, Ready, Failed, Interrupted }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "snake_case")]
 pub enum Request {
+    /// Replace this TUI's full list. First connection owns the list until disconnect.
+    /// Response: {activate: <stable id or null>}, private to this socket.
+    OpencodeSnapshot { sessions: Vec<OpenCodeSession>, #[serde(default)] recent: Vec<String>, #[serde(default)] visited: Vec<u64>, #[serde(default)] scope: OpenCodeScope },
     GetConfig,
     SetConfig { toml: String },
     GetConfigPath,

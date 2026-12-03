@@ -18,6 +18,8 @@ use crate::audio;
 #[cfg(windows)]
 mod windows;
 
+mod meet;
+
 pub struct Stats {
     cpu_prev: Option<(u64, u64)>,
     nvml: Option<Nvml>,
@@ -104,8 +106,9 @@ impl Stats {
                 gauge(if muted { 0.0 } else { v }, text, "Volume")
             }
             Widget::NowPlaying => self.now_playing()?,
+            Widget::Meet { control } => meet::tile(*control),
             // The controller fills these in from its session list.
-            Widget::ClaudeSession { .. } => return None,
+            Widget::ClaudeSession { .. } | Widget::OpencodeSession { .. } | Widget::OpencodeRecent { .. } => return None,
         })
     }
 

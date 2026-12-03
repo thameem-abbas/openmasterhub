@@ -10,6 +10,7 @@ mod controller;
 mod focus;
 mod hid;
 mod ipc;
+mod opencode;
 mod keyboard;
 mod mcp;
 mod resume;

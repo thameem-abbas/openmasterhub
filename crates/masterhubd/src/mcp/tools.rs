@@ -933,9 +933,10 @@ fn face_and(actions: &[(&str, Value)]) -> Map<String, Value> {
             "type": "object",
             "description": "Live data drawn on the face",
             "properties": {
-                "kind": { "type": "string", "enum": ["clock", "cpu_usage", "cpu_temp", "ram_usage", "gpu_usage", "gpu_temp", "volume", "now_playing", "claude_session"] },
+                "kind": { "type": "string", "enum": ["clock", "cpu_usage", "cpu_temp", "ram_usage", "gpu_usage", "gpu_temp", "volume", "now_playing", "claude_session", "opencode_session", "opencode_recent", "meet"] },
+                "control": { "type": "string", "enum": ["mic", "camera", "hand", "captions"], "description": "Google Meet widget control" },
                 "format": { "type": "string", "description": "clock: strftime format, default %H:%M" },
-                "slot": { "type": "integer", "minimum": 0, "description": "claude_session: session slot, 0 = first" },
+                "slot": { "type": "integer", "minimum": 0, "description": "Session widget slot, 0 = first" },
                 "refresh": { "type": "integer", "minimum": 1, "description": "Seconds between updates" },
             },
             "required": ["kind"],
@@ -997,6 +998,7 @@ fn action() -> Value {
             "mute": target(json!({ "type": "string", "enum": ["toggle", "on", "off"] })),
             "session": { "type": "integer", "minimum": 0, "description": "Bring up the Claude Code session in this slot" },
             "sessions": { "type": "string", "enum": ["next", "prev"], "description": "Scroll the Claude Code session keys" },
+            "opencode_sessions": { "type": "string", "enum": ["next", "prev"], "description": "Scroll OpenCode session slots" },
         },
         "additionalProperties": false,
     })

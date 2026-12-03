@@ -36,6 +36,9 @@ use crate::surface::{Claim, Claims, Control, LedState};
 use crate::worker::DeviceCmd;
 
 pub enum Msg {
+    OpenCodeSnapshot { owner: u64, rows: Vec<masterhub_core::ipc::OpenCodeSession>, recent: Vec<String>, visited: Vec<u64>, scope: masterhub_core::ipc::OpenCodeScope, reply: Sender<anyhow::Result<Option<String>>> },
+    OpenCodeDisconnect(u64),
+    DisplayedSession { serial: String, target: ImageTarget, session: Option<crate::opencode::Target> },
     /// `needs_replug`: it ignored the switch to software mode (firmware quirk).
     Connected { info: ModuleInfo, firmware: Option<String>, commands: Sender<DeviceCmd>, needs_replug: bool },
     Disconnected { serial: String },
@@ -100,6 +103,8 @@ struct Module {
     faders: Option<[u8; 5]>,
     /// What each display target currently shows.
     shown: HashMap<u8, Arc<Vec<u8>>>,
+    queued_sessions: HashMap<u8, crate::opencode::Target>,
+    displayed_sessions: HashMap<u8, crate::opencode::Target>,
     /// Where the module sits on the Base, once the Base is known.
     placement: Option<layout::Placement>,
     needs_replug: bool,
@@ -199,6 +204,7 @@ pub struct Controller {
     /// The first session shown on the session keys, when there are more sessions than keys
     /// (scrolled a page at a time).
     session_offset: usize,
+    opencode: crate::opencode::Sessions,
     /// Advances every tick; animates working sessions.
     ticks: u32,
     /// Status on the Base LED, whether a flash is lit and when it toggles next.
@@ -305,6 +311,7 @@ impl Controller {
             desktop: Default::default(),
             reports: 0,
             session_offset: 0,
+            opencode: Default::default(),
             ticks: 0,
             shown_status: None,
             blink_on: true,
@@ -378,6 +385,8 @@ impl Controller {
                         knob_buttons: KeyTracker::default(),
                         faders: None,
                         shown: HashMap::new(),
+                        queued_sessions: HashMap::new(),
+                        displayed_sessions: HashMap::new(),
                         placement: None,
                         needs_replug,
                     },
@@ -394,6 +403,24 @@ impl Controller {
                 }
             }
             Msg::Input { serial, report } => self.input(&serial, report),
+            Msg::DisplayedSession { serial, target, session } => {
+                if let Some(m) = self.modules.get_mut(&serial) {
+                    let key = match target { ImageTarget::Dial => TARGET_DIAL, ImageTarget::Key(i) => i };
+                    match session {
+                        Some(s) => m.displayed_sessions.insert(key, s),
+                        None => m.displayed_sessions.remove(&key),
+                    };
+                }
+            }
+            Msg::OpenCodeSnapshot { owner, rows, recent, visited, scope, reply } => {
+                let result = self.opencode.snapshot(scope, owner, rows, recent, visited);
+                let changed = matches!(result, Ok((true, _)));
+                let _ = reply.send(result.map(|(_, id)| id));
+                if changed && self.has_opencode_widgets() { self.refresh_all(); }
+            }
+            Msg::OpenCodeDisconnect(owner) => {
+                if self.opencode.disconnect(owner) && self.has_opencode_widgets() { self.refresh_all(); }
+            }
             Msg::ActiveTitle(title) => {
                 let changed = self.active_title.as_deref() != Some(&title);
                 self.active_title = Some(title);
@@ -1190,6 +1217,7 @@ impl Controller {
         self.profile = index;
         self.page = 0;
         self.session_offset = 0;
+        self.opencode.offset = 0;
         self.folders.clear();
         self.anims.clear();
         let serials: Vec<String> = self.modules.keys().cloned().collect();
@@ -1271,7 +1299,7 @@ impl Controller {
             | Action::Keys(_)
             | Action::Volume(_)
             | Action::Mute(_)
-            | Action::Session(_)
+            | Action::Session(_) | Action::OpencodeSessions(_)
             | Action::Sessions(_) => return false,
         }
         self.anims.clear();
@@ -1565,7 +1593,19 @@ impl Controller {
         v
     }
 
-    /// How many session keys are on screen: one past the highest slot shown, 0 with none.
+    fn has_opencode_widgets(&self) -> bool {
+        self.visible_widgets().iter().any(|w| matches!(w, Widget::OpencodeSession { .. } | Widget::OpencodeRecent { .. }))
+    }
+
+    /// Width of the paged OpenCode slots; fixed MRU slots never affect it.
+    fn opencode_slots(&self) -> usize {
+        self.visible_widgets().iter().filter_map(|w| match w {
+            Widget::OpencodeSession { slot } => Some(usize::from(*slot) + 1),
+            _ => None,
+        }).max().unwrap_or(0)
+    }
+
+    /// How many Claude session keys are on screen: one past the highest slot shown, 0 with none.
     fn session_slots(&self) -> usize {
         let slots = self.visible_widgets().into_iter().filter_map(|w| match w {
             Widget::ClaudeSession { slot } => Some(usize::from(slot) + 1),
@@ -1702,7 +1742,7 @@ impl Controller {
         if self.identify.as_ref().is_some_and(|i| i.serial == serial && i.step % 2 == 1) {
             let lit = Face { background: Color::parse("#ffffff"), ..Default::default() };
             match self.renderer.render(&lit, size, None, None, 0) {
-                Ok(j) => self.show(serial, target, Arc::new(j), false),
+                Ok(j) => self.show(serial, target, Arc::new(j), false, None),
                 Err(e) => log::error!("rendering: {e:#}"),
             }
             return;
@@ -1718,7 +1758,7 @@ impl Controller {
                     Err(e) => return log::error!("rendering: {e:#}"),
                 },
             };
-            self.show(serial, target, jpeg, true);
+            self.show(serial, target, jpeg, true, None);
             return;
         }
         if target == TARGET_DIAL {
@@ -1731,7 +1771,7 @@ impl Controller {
                 self.anims.remove(&(serial.to_owned(), target));
                 let turn = self.turn_for(serial);
                 match self.renderer.render(&Face::default(), size, None, Some(&card), turn) {
-                    Ok(j) => self.show(serial, target, Arc::new(j), false),
+                    Ok(j) => self.show(serial, target, Arc::new(j), false, None),
                     Err(e) => log::error!("rendering: {e:#}"),
                 }
                 return;
@@ -1751,7 +1791,13 @@ impl Controller {
             }
             None => None,
         };
-        let live = face.widget.as_ref().and_then(|w| self.live.get(&w.widget));
+        let oc = face.widget.as_ref().and_then(|w| match w.widget {
+            Widget::OpencodeSession { slot: 0 } if target == TARGET_DIAL => Some(self.opencode.dial()),
+            Widget::OpencodeSession { slot } => Some(self.opencode.face(slot, self.opencode_slots())),
+            Widget::OpencodeRecent { slot } => Some(self.opencode.recent(slot)),
+            _ => None,
+        });
+        let live = oc.as_ref().map(|(live, _)| live).or_else(|| face.widget.as_ref().and_then(|w| self.live.get(&w.widget)));
         let turn = self.turn_for(serial);
         let jpeg = match self.renderer.render(&face, size, frame, live, turn) {
             Ok(j) => Arc::new(j),
@@ -1760,19 +1806,23 @@ impl Controller {
                 return;
             }
         };
-        self.show(serial, target, jpeg, false);
+        self.show(serial, target, jpeg, false, oc.and_then(|(_, id)| id));
     }
 
     /// Send an image to a display target if it changed. `throttle`: claimed frames, whose
     /// `display` events are rate-limited (see [`Controller::flush_displays`]).
-    fn show(&mut self, serial: &str, target: u8, jpeg: Arc<Vec<u8>>, throttle: bool) {
+    fn show(&mut self, serial: &str, target: u8, jpeg: Arc<Vec<u8>>, throttle: bool, session: Option<crate::opencode::Target>) {
         let Some(m) = self.modules.get_mut(serial) else { return };
-        if m.shown.get(&target).is_some_and(|old| *old == jpeg) {
+        if m.shown.get(&target).is_some_and(|old| *old == jpeg) && m.queued_sessions.get(&target) == session.as_ref() {
             return;
         }
         m.shown.insert(target, jpeg.clone());
         let it = if target == TARGET_DIAL { ImageTarget::Dial } else { ImageTarget::Key(target) };
-        let _ = m.tx.send(DeviceCmd::Image { target: it, jpeg: jpeg.clone() });
+        match session.clone() {
+            Some(id) => m.queued_sessions.insert(target, id),
+            None => m.queued_sessions.remove(&target),
+        };
+        let _ = m.tx.send(DeviceCmd::Image { target: it, jpeg: jpeg.clone(), session });
         let key = (serial.to_owned(), target);
         self.snapshot.lock().unwrap().displays.insert(key.clone(), jpeg.clone());
         if throttle && self.display_sent.get(&key).is_some_and(|t| t.elapsed() < DISPLAY_EVERY) {
@@ -1965,11 +2015,39 @@ impl Controller {
                 claim,
             };
             self.events.send(Event::Input(msg));
+            if control == "dial" && event == "down" && self.browse_dial() {
+                let frame = self.modules.get(serial).and_then(|m| m.displayed_sessions.get(&TARGET_DIAL));
+                log::info!("oc_select stage=dial_down frame_owner={:?} claimed={} paused={} picker={}", frame.map(|t| t.0),claim.is_some(),self.paused,self.picker.is_some());
+            }
             if claim.is_some() || self.paused {
                 continue;
             }
-            if control == "dial" && self.dial_input(event) {
+            if control == "key" && self.key_ref(index).and_then(|k| k.face.widget.as_ref())
+                .is_some_and(|w| matches!(w.widget, Widget::OpencodeSession { .. } | Widget::OpencodeRecent { .. }))
+            {
+                if event == "down" && let Some(id) = self.modules.get(serial).and_then(|m| m.displayed_sessions.get(&index)) {
+                    self.opencode.press(id);
+                }
                 continue;
+            }
+            if control == "dial" {
+                if event == "down" && self.picker.is_none() && self.face_for(TARGET_DIAL).and_then(|f| f.widget)
+                    .is_some_and(|w| matches!(w.widget, Widget::OpencodeSession { .. } | Widget::OpencodeRecent { .. }))
+                {
+                    self.dial_hold = None;
+                    self.swallow_dial_up = true;
+                    if let Some(id) = self.modules.get(serial).and_then(|m| m.displayed_sessions.get(&TARGET_DIAL)) {
+                        self.opencode.press(id);
+                    }
+                    continue;
+                }
+                if self.dial_input(event) { continue; }
+                if matches!(event, "cw" | "ccw") && self.browse_dial()
+                    && let Some(Action::OpencodeSessions(dir)) = self.binding(control, index, event) {
+                    self.opencode.turn(dir == "next");
+                    self.refresh_all();
+                    continue;
+                }
             }
             if let Some(action) = self.binding(control, index, event) {
                 let coalesce = (control == "fader").then(|| format!("{serial}/fader{index}"));
@@ -2028,6 +2106,13 @@ impl Controller {
         match &action {
             Action::Session(slot) => self.bring_up(*slot),
             Action::Sessions(dir) => self.scroll_sessions(dir),
+            Action::OpencodeSessions(dir) => {
+                self.opencode.page(self.opencode_slots(), dir == "next");
+                if self.browse_dial() {
+                    self.opencode.turn(dir == "next");
+                }
+                self.refresh_all();
+            }
             _ if self.navigate(&action) => {}
             _ => {
                 let audio = match &action {
@@ -2038,6 +2123,10 @@ impl Controller {
                 let _ = self.actions.send(Request { action, value, coalesce, audio });
             }
         }
+    }
+
+    fn browse_dial(&self) -> bool {
+        self.face_for(TARGET_DIAL).and_then(|f| f.widget).is_some_and(|w| matches!(w.widget, Widget::OpencodeSession { slot: 0 }))
     }
 
     /// The action bound to an input in the active profile.
@@ -2073,6 +2162,9 @@ impl Controller {
                     // Unbound, the left roller scrolls the session keys on screen.
                     None if side == Side::Left && self.session_slots() > 0 => {
                         Some(Action::Sessions(if event == "away" { "prev" } else { "next" }.into()))
+                    }
+                    None if side == Side::Left && self.opencode_slots() > 0 => {
+                        Some(Action::OpencodeSessions(if event == "away" { "prev" } else { "next" }.into()))
                     }
                     None => None,
                 }
@@ -2254,7 +2346,7 @@ fn sort_sessions(v: &mut [&Reporter], sort: SessionSort) {
 
 /// The first session on the page that holds `offset`, with `slots` keys a page; on the last
 /// page when sessions have gone since.
-fn page_start(offset: usize, total: usize, slots: usize) -> usize {
+pub(crate) fn page_start(offset: usize, total: usize, slots: usize) -> usize {
     if slots == 0 {
         return 0;
     }
@@ -2550,6 +2642,46 @@ apps = ["*ghostty"]
         c.handle(Msg::Pin(None));
         c.handle(Msg::ReleasePin);
         assert!(c.engine.pin.is_none());
+    }
+
+    #[test]
+    fn opencode_dial_press_uses_written_frame_and_captures_release() {
+        use masterhub_core::ipc::{OpenCodeSession, OpenCodeState};
+        let mut c = controller(r#"
+[[profile]]
+name = "Review"
+dial = { widget = { kind = "opencode_session" }, cw = { opencode_sessions = "next" }, long_press = { profile = "Other" }, release = { profile = "Other" } }
+[[profile.page]]
+name = "Main"
+key = [{ index = 13, widget = { kind = "opencode_recent", slot = 3 } }, {index = 8, widget = {kind = "opencode_session", slot = 2}}]
+[[profile]]
+name = "Other"
+"#);
+        let rows: Vec<_> = ["one", "two"].into_iter().map(|id| OpenCodeSession {
+            id: id.into(), name: id.into(), state: OpenCodeState::Idle,
+        }).collect();
+        c.opencode.replace(5, rows.clone()).unwrap();
+        let (key_commands, _key_rx) = std::sync::mpsc::channel();
+        c.handle(Msg::Connected { info: ModuleInfo { serial: "keypad".into(), kind: ModuleKind::Keypad, path: String::new(), usb_ports: None }, firmware: None, commands: key_commands, needs_replug: false });
+        assert_eq!(c.opencode_slots(), 3);
+        let serial = "test-dial";
+        let (commands, rx) = std::sync::mpsc::channel();
+        c.handle(Msg::Connected { info: ModuleInfo { serial: serial.into(), kind: ModuleKind::Dial, path: String::new(), usb_ports: None }, firmware: None, commands, needs_replug: false });
+        let frame = || rx.try_iter().find_map(|cmd| match cmd {
+            DeviceCmd::Image { target: ImageTarget::Dial, session: Some(id), .. } => Some(id), _ => None,
+        }).unwrap();
+        let first = frame();
+        c.handle(Msg::DisplayedSession { serial: serial.into(), target: ImageTarget::Dial, session: Some(first) });
+        c.input(serial, InputReport::DialTurn(Rotation::Clockwise));
+        assert_eq!(frame().1, "two"); // queued but not yet written
+        c.input(serial, InputReport::DialButton { pressed: true });
+        assert_eq!(c.opencode.replace(5, rows.clone()).unwrap().1.as_deref(), Some("one"));
+        assert!(c.dial_hold.is_none());
+        c.input(serial, InputReport::DialButton { pressed: false });
+        assert_eq!(c.profile_name(), Some("Review"));
+        c.handle(Msg::Claim { claim: 1, name: "test".into(), controls: Controls { dial: true, ..Controls::default() }, apps: vec![], priority: 0, pid: None, program: None });
+        c.input(serial, InputReport::DialButton { pressed: true });
+        assert_eq!(c.opencode.replace(5, rows).unwrap().1, None);
     }
 
     #[test]

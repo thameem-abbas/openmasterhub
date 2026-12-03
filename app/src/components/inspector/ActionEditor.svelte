@@ -74,6 +74,7 @@
       case 'profile': return cycle ? { profile: 'next' } : profileNames[0] ? { profile: profileNames[0] } : undefined;
       case 'setup': return setupAction ? { setup: 'next' } : pin ? { pin: 'toggle' } : undefined;
       case 'session': return { session: 0 };
+      case 'opencode': return { opencode_sessions: 'next' };
       default: return undefined;
     }
   }
@@ -293,6 +294,8 @@
         </RadioList>
       {/if}
     </div>
+  {:else if kind === 'opencode' && value && 'opencode_sessions' in value}
+    <Select label="OpenCode sessions" value={value.opencode_sessions} onchange={(s) => onchange({ opencode_sessions: s })} options={[{ value: 'next', label: 'Next page' }, { value: 'prev', label: 'Previous page' }]} />
   {:else if kind === 'session'}
     <div class="stack">
       <Segmented

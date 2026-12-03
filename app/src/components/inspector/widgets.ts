@@ -1,7 +1,7 @@
 // The live widgets the service draws, for the gallery. `lhm`: on Windows the temperature
 // sensors need LibreHardwareMonitor running.
 
-import { Bot, Clock, Cpu, Gpu, MemoryStick, Music2, Thermometer, Volume2 } from 'lucide-svelte';
+import { Bot, Clock, Cpu, Gpu, MemoryStick, Music2, Thermometer, Video, Volume2 } from 'lucide-svelte';
 import type { Widget } from '../../lib/types';
 import type { Icon } from '../ui/icon';
 
@@ -14,5 +14,8 @@ export const WIDGETS: { kind: Widget['kind']; label: string; icon: Icon; lhm?: b
   { kind: 'gpu_temp', label: 'GPU temp', icon: Thermometer, lhm: true },
   { kind: 'volume', label: 'Volume', icon: Volume2 },
   { kind: 'now_playing', label: 'Now playing', icon: Music2 },
+  { kind: 'meet', label: 'Google Meet', icon: Video },
   { kind: 'claude_session', label: 'Claude session', icon: Bot },
+  { kind: 'opencode_session', label: 'OpenCode session', icon: Bot },
+  { kind: 'opencode_recent', label: 'Recent OpenCode session', icon: Bot },
 ];

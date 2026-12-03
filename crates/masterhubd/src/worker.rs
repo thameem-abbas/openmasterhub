@@ -14,7 +14,7 @@ use crate::hid::{HidDevice, ModuleInfo};
 
 /// Commands from the controller to a worker.
 pub enum DeviceCmd {
-    Image { target: ImageTarget, jpeg: Arc<Vec<u8>> },
+    Image { target: ImageTarget, jpeg: Arc<Vec<u8>>, session: Option<crate::opencode::Target> },
     /// Raw 64-byte output reports (LED commands).
     Output(Vec<Vec<u8>>),
     Backlight(u8),
@@ -69,7 +69,6 @@ impl Worker {
             .send(Msg::Connected { info: self.dev.info.clone(), firmware, commands: tx, needs_replug })
             .context("controller gone")?;
 
-        let mut buf = [0u8; 64];
         let result = loop {
             if self.shutdown.load(Ordering::Relaxed) {
                 break Ok(());
@@ -81,16 +80,8 @@ impl Worker {
             if let Err(e) = self.drain(&rx) {
                 break Err(e);
             }
-            match self.dev.read_timeout(&mut buf, Duration::from_millis(15)) {
-                Ok(Some(n)) => {
-                    if let Some(report) = decode_input(kind, &buf[..n])
-                        && !matches!(report, InputReport::Unknown { .. })
-                    {
-                        let _ = self.controller.send(Msg::Input { serial: self.dev.info.serial.clone(), report });
-                    }
-                }
-                Ok(None) => {}
-                Err(e) => break Err(e),
+            if let Err(e) = self.forward_input(Duration::from_millis(15)) {
+                break Err(e);
             }
         };
         // Not after an error: a module that stopped answering would hold up the shutdown for
@@ -111,9 +102,9 @@ impl Worker {
         let mut cmds: Vec<DeviceCmd> = Vec::new();
         loop {
             match rx.try_recv() {
-                Ok(DeviceCmd::Image { target, jpeg }) => {
+                Ok(cmd @ DeviceCmd::Image { target, .. }) => {
                     cmds.retain(|c| !matches!(c, DeviceCmd::Image { target: t, .. } if *t == target));
-                    cmds.push(DeviceCmd::Image { target, jpeg });
+                    cmds.push(cmd);
                 }
                 // LED reports: a newer one for the same command and LED replaces the older,
                 // so a fast stream of LED changes can't back up behind the 4 ms pacing.
@@ -138,10 +129,20 @@ impl Worker {
                 break;
             }
             match cmd {
-                DeviceCmd::Image { target, jpeg } => {
+                DeviceCmd::Image { target, jpeg, session } => {
+                    if session.is_some() {
+                        // Handle already queued presses on the old frame. A press arriving
+                        // during the transfer is ambiguous: suppress activation for that display.
+                        while self.forward_input(Duration::ZERO)? {}
+                        self.display_target(target, None);
+                    }
                     for pkt in image_packets(target, &jpeg) {
                         self.dev.write_output(&pkt)?;
                     }
+                    if session.is_some() {
+                        while self.forward_input(Duration::ZERO)? {}
+                    }
+                    self.display_target(target, session);
                 }
                 DeviceCmd::Output(reports) => {
                     for r in reports {
@@ -158,5 +159,20 @@ impl Worker {
             }
         }
         Ok(())
+    }
+
+    fn display_target(&self, target: ImageTarget, session: Option<crate::opencode::Target>) {
+        let _ = self.controller.send(Msg::DisplayedSession { serial: self.dev.info.serial.clone(), target, session });
+    }
+
+    fn forward_input(&mut self, timeout: Duration) -> Result<bool> {
+        let mut buf = [0; 64];
+        let Some(n) = self.dev.read_timeout(&mut buf, timeout)? else { return Ok(false) };
+        if let Some(report) = decode_input(self.dev.info.kind, &buf[..n])
+            && !matches!(report, InputReport::Unknown { .. })
+        {
+            let _ = self.controller.send(Msg::Input { serial: self.dev.info.serial.clone(), report });
+        }
+        Ok(true)
     }
 }

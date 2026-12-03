@@ -69,7 +69,7 @@ fn run(rx: Receiver<Request>) {
                 | Action::Profile(_)
                 | Action::Setup(_)
                 | Action::Pin(_)
-                | Action::Session(_)
+                | Action::Session(_) | Action::OpencodeSessions(_)
                 | Action::Sessions(_) => {}
                 Action::Cmd(cmd) => {
                     let cmd = match req.value {

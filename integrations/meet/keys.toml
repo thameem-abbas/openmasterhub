@@ -1,0 +1,20 @@
+# Insert inside OpenCode -> Main, alongside its [[profile.page.key]] entries.
+[[profile.page.key]]
+index = 5
+widget = { kind = "meet", control = "mic", refresh = 1 }
+press = { cmd = '"$HOME/.local/bin/masterhub-meet" mic' }
+
+[[profile.page.key]]
+index = 6
+widget = { kind = "meet", control = "camera", refresh = 1 }
+press = { cmd = '"$HOME/.local/bin/masterhub-meet" camera' }
+
+[[profile.page.key]]
+index = 7
+widget = { kind = "meet", control = "hand", refresh = 1 }
+press = { cmd = '"$HOME/.local/bin/masterhub-meet" hand' }
+
+[[profile.page.key]]
+index = 8
+widget = { kind = "meet", control = "captions", refresh = 1 }
+press = { cmd = '"$HOME/.local/bin/masterhub-meet" captions' }

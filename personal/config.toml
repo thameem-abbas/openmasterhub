@@ -1,0 +1,372 @@
+backlight = 80
+
+[app]
+theme = "system"
+theme_dark = "dark"
+theme_light = "light"
+reduce_motion = "system"
+first_run_done = true
+mcp = true
+
+[leds.brightness]
+knob = 100
+
+[[setup]]
+name = "Work"
+mode = "follow"
+fallback = "Desktop"
+
+[[setup]]
+name = "OpenCode"
+mode = "manual"
+profiles = ["OpenCode"]
+
+[[profile]]
+name = "Desktop"
+color = "#5b6170"
+about = "Everyday keys: apps, media, volume. The base of most profiles."
+
+[[profile.page]]
+name = "Main"
+
+[[profile.page.key]]
+index = 0
+label = "Play"
+background = "#1e5ac8"
+
+[profile.page.key.widget]
+kind = "gpu_usage"
+
+[profile.page.key.press]
+keys = "playpause"
+
+[[profile.page.key]]
+index = 1
+label = "Prev"
+background = "#283c64"
+
+[profile.page.key.press]
+keys = "previoussong"
+
+[[profile.page.key]]
+index = 2
+label = "Next"
+background = "#283c64"
+
+[profile.page.key.press]
+keys = "nextsong"
+
+[[profile.page.key]]
+index = 3
+
+[profile.page.key.widget]
+kind = "clock"
+
+[[profile.page.key]]
+index = 4
+label = "Mute"
+background = "#c81e1e"
+
+[profile.page.key.press]
+mute = "toggle"
+
+[[profile.page.key]]
+index = 5
+
+[profile.page.key.widget]
+kind = "cpu_usage"
+
+[[profile.page.key]]
+index = 6
+
+[profile.page.key.widget]
+kind = "ram_usage"
+
+[[profile.page.key]]
+index = 7
+
+[profile.page.key.widget]
+kind = "volume"
+
+[profile.page.key.press]
+mute = "toggle"
+
+[[profile.page.key]]
+index = 8
+
+[profile.page.key.press]
+session = 0
+
+[[profile.page.key]]
+index = 14
+label = "Page 2"
+background = "#3a3a46"
+
+[profile.page.key.press]
+page = "next"
+
+[[profile.page]]
+name = "Page 2"
+
+[[profile.page.key]]
+index = 1
+label = "Lock"
+
+[profile.page.key.press]
+keys = "meta+l"
+
+[[profile.page.key]]
+index = 14
+label = "Page 1"
+background = "#3a3a46"
+
+[profile.page.key.press]
+page = "next"
+
+[profile.dial.widget]
+kind = "opencode_session"
+slot = 0
+
+[profile.dial.cw]
+opencode_sessions = "prev"
+
+[profile.dial.ccw]
+opencode_sessions = "next"
+
+[profile.dial.press]
+opencode_sessions = "next"
+
+[[profile.knob]]
+index = 2
+
+[profile.knob.cw]
+keys = "volumeup"
+
+[profile.knob.ccw]
+keys = "volumedown"
+
+[profile.knob.press]
+keys = "mute"
+
+[[profile.knob]]
+index = 1
+
+[profile.knob.cw]
+keys = "right"
+
+[profile.knob.ccw]
+keys = "left"
+
+[[profile.roller]]
+side = "left"
+
+[profile.roller.away]
+keys = "up"
+
+[profile.roller.toward]
+keys = "down"
+
+[[profile.roller]]
+side = "right"
+
+[profile.roller.away]
+keys = "pageup"
+
+[profile.roller.toward]
+keys = "pagedown"
+
+[[profile]]
+name = "OpenCode"
+color = "#4599ff"
+about = "Local and remote sessions, recent visits, and Hex controls."
+
+[[profile.page]]
+name = "Main"
+
+[[profile.page.key]]
+index = 4
+
+[profile.page.key.widget]
+kind = "opencode_recent"
+slot = 4
+
+[[profile.page.key]]
+index = 10
+label = "Screenshot"
+image = "/home/thibrahi/tools/openmasterhub/assets/screenshot.png"
+background = "#334155"
+
+[profile.page.key.press]
+keys = "sysrq"
+
+[[profile.page.key]]
+index = 5
+
+[profile.page.key.widget]
+kind = "meet"
+control = "mic"
+refresh = 1
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/masterhub-meet mic"
+
+[[profile.page.key]]
+index = 6
+
+[profile.page.key.widget]
+kind = "meet"
+control = "camera"
+refresh = 1
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/masterhub-meet camera"
+
+[[profile.page.key]]
+index = 7
+
+[profile.page.key.widget]
+kind = "meet"
+control = "hand"
+refresh = 1
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/masterhub-meet hand"
+
+[[profile.page.key]]
+index = 8
+
+[profile.page.key.widget]
+kind = "meet"
+control = "captions"
+refresh = 1
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/masterhub-meet captions"
+
+[[profile.page.key]]
+index = 0
+
+[profile.page.key.widget]
+kind = "opencode_recent"
+slot = 0
+
+[[profile.page.key]]
+index = 1
+
+[profile.page.key.widget]
+kind = "opencode_recent"
+slot = 1
+
+[[profile.page.key]]
+index = 2
+
+[profile.page.key.widget]
+kind = "opencode_recent"
+slot = 2
+
+[[profile.page.key]]
+index = 3
+
+[profile.page.key.widget]
+kind = "opencode_recent"
+slot = 3
+
+[[profile.page.key]]
+index = 11
+label = "Annotate"
+image = "/home/thibrahi/tools/openmasterhub/assets/hex/annotate.png"
+background = "#6d28d9"
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/hex annotate toggle"
+
+[[profile.page.key]]
+index = 12
+label = "Dictate"
+image = "/home/thibrahi/tools/openmasterhub/assets/hex/dictate.png"
+background = "#0369a1"
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/hex dictation toggle"
+
+[[profile.page.key]]
+index = 13
+label = "Record"
+image = "/home/thibrahi/tools/openmasterhub/assets/hex/record.png"
+background = "#b91c1c"
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/hex meetings record"
+
+[[profile.page.key]]
+index = 14
+label = "Transcribe"
+image = "/home/thibrahi/tools/openmasterhub/assets/hex/transcribe.png"
+background = "#047857"
+
+[profile.page.key.press]
+cmd = "/home/thibrahi/.local/bin/hex meetings stop"
+
+[profile.dial.widget]
+kind = "opencode_session"
+slot = 0
+
+[profile.dial.cw]
+opencode_sessions = "prev"
+
+[profile.dial.ccw]
+opencode_sessions = "next"
+
+[[profile.knob]]
+index = 0
+
+[profile.knob.cw]
+keys = "right"
+
+[profile.knob.ccw]
+keys = "left"
+
+[profile.knob.press]
+keys = "playpause"
+
+[[profile.knob]]
+index = 2
+
+[profile.knob.cw]
+keys = "volumeup"
+
+[profile.knob.ccw]
+keys = "volumedown"
+
+[profile.knob.press]
+keys = "mute"
+
+[[profile.knob]]
+index = 1
+
+[profile.knob.cw]
+keys = "ctrl+alt+right"
+
+[profile.knob.ccw]
+keys = "ctrl+alt+left"
+
+[profile.knob.press]
+keys = "super"
+
+[[profile.roller]]
+side = "left"
+
+[profile.roller.away]
+keys = "up"
+
+[profile.roller.toward]
+keys = "down"
+
+[[profile.roller]]
+side = "right"
+
+[profile.roller.away]
+keys = "pageup"
+
+[profile.roller.toward]
+keys = "pagedown"

@@ -37,6 +37,7 @@ export function shortAction(a: Action | undefined): string {
   if ('setup' in a) return 'Setups';
   if ('pin' in a) return 'Pin';
   if ('session' in a || 'sessions' in a) return 'Sessions';
+  if ('opencode_sessions' in a) return 'OpenCode';
   if ('profile' in a) return a.profile === 'next' || a.profile === 'prev' || a.profile === 'pick' ? 'Profiles' : a.profile;
   return '';
 }

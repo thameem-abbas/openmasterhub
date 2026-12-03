@@ -17,7 +17,8 @@ export type Action =
   | { volume: string | ({ level: string } & AudioTarget) } // "+2", "-2", "40" or "{value}"
   | { mute: Mute | ({ state: Mute } & AudioTarget) }
   | { session: number } // slot of a Claude Code session
-  | { sessions: 'next' | 'prev' }; // scroll the Claude Code session keys a page
+  | { sessions: 'next' | 'prev' }
+  | { opencode_sessions: 'next' | 'prev' };
 
 export type Mute = 'toggle' | 'on' | 'off';
 
@@ -59,7 +60,10 @@ export type Widget = (
   | { kind: 'gpu_temp' }
   | { kind: 'volume' }
   | { kind: 'now_playing' }
+  | { kind: 'meet'; control?: 'mic' | 'camera' | 'hand' | 'captions' }
   | { kind: 'claude_session'; slot?: number }
+  | { kind: 'opencode_session'; slot?: number }
+  | { kind: 'opencode_recent'; slot?: number }
 ) & { refresh?: number };
 
 export type ImageFit = 'fit' | 'fill' | 'center';

@@ -383,6 +383,7 @@ export function describe(a: Action | undefined): string {
     return `${verb}${what ? ` ${what}` : ''}${m.state === 'toggle' ? ': toggle' : ''}`;
   }
   if ('session' in a) return `Open Claude session ${a.session + 1}`;
+  if ('opencode_sessions' in a) return a.opencode_sessions === 'prev' ? 'Previous OpenCode sessions' : 'Next OpenCode sessions';
   if ('sessions' in a) return a.sessions === 'prev' ? 'Previous Claude sessions' : 'Next Claude sessions';
   if (a.profile === 'next') return 'Next profile';
   if (a.profile === 'prev') return 'Previous profile';

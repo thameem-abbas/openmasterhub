@@ -22,6 +22,9 @@ pub const DIAL_SIZE: u32 = 240;
 /// Live data for a widget, produced by the service.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveData {
+    OpenCode { name: String, state: String, color: Color },
+    Meet { control: crate::config::MeetControl, state: String, color: Color },
+    OpenCodeReviewDial { name: String },
     /// A 0..=1 value drawn as a ring, e.g. CPU load.
     Gauge { fraction: f32, text: String, caption: String },
     /// Plain text, e.g. a clock.
@@ -159,6 +162,39 @@ impl Renderer {
                 if let Some(c) = below {
                     draw_arrow(&mut img, false, *c);
                 }
+            }
+            Some(LiveData::Meet { control, state, color }) => {
+                let back = mix(bg, *color, 0.18);
+                img = RgbImage::from_pixel(size, size, Rgb([back.r, back.g, back.b]));
+                let (name, glyph) = meet_glyph(*control);
+                let scale = size / 32;
+                for (row, bits) in glyph.iter().enumerate() {
+                    for x in 0..16 {
+                        if bits & (1 << (15 - x)) != 0 {
+                            for dx in 0..scale {
+                                for dy in 0..scale {
+                                    img.put_pixel(size / 2 - 8 * scale + x * scale + dx, size / 14 + row as u32 * scale + dy, Rgb([color.r, color.g, color.b]));
+                                }
+                            }
+                        }
+                    }
+                }
+                self.text(&mut img, name, s * 0.64, s * 0.17, s * 0.95, fg);
+                self.text(&mut img, state, s * 0.85, s * 0.17, s * 0.95, *color);
+            }
+            Some(LiveData::OpenCode { name, state, color }) => {
+                let back = mix(bg, *color, 0.22);
+                img = RgbImage::from_pixel(size, size, Rgb([back.r, back.g, back.b]));
+                let text_scale = if size == 240 { 0.9 } else { 1.0 };
+                self.two_lines(&mut img, name, s * 0.42, s * 0.18 * text_scale, s * 0.94, fg);
+                self.text(&mut img, state, s * 0.81, s * 0.15 * text_scale, s * 0.92, *color);
+            }
+            Some(LiveData::OpenCodeReviewDial { name }) => {
+                // High contrast even with custom face colours; keep text inside the round bezel.
+                img = RgbImage::from_pixel(size, size, Rgb([255, 228, 0]));
+                let ink = Color::new(20, 18, 0);
+                self.text(&mut img, "NEEDS REVIEW", s * 0.34, s * 0.0945, s * 0.83, ink);
+                self.two_lines(&mut img, name, s * 0.59, s * 0.1035, s * 0.82, ink);
             }
             Some(LiveData::Card { caption, name, sub, ring }) => {
                 img = RgbImage::from_pixel(size, size, Rgb([0, 0, 0]));
@@ -533,9 +569,29 @@ fn find_default_font() -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
+// Original 16-pixel silhouettes. Draw in the live state color, including when offline.
+fn meet_glyph(control: crate::config::MeetControl) -> (&'static str, [u16; 16]) {
+    use crate::config::MeetControl::*;
+    match control {
+        Mic => ("Mic", [0x03c0,0x07e0,0x07e0,0x07e0,0x07e0,0x07e0,0x37ec,0x37ec,0x33cc,0x381c,0x1c38,0x0ff0,0x03c0,0x0180,0x07e0,0x07e0]),
+        Camera => ("Camera", [0,0,0,0x7fc0,0xffc3,0xc06f,0xc07f,0xc07f,0xc07f,0xc07f,0xc06f,0xffc3,0x7fc0,0,0,0]),
+        Hand => ("Raise hand", [0x0300,0x1b60,0x1b60,0x1b6c,0x1b6c,0x1b6c,0x1b6c,0x1ffc,0xdffc,0xfffc,0x7ffc,0x3ffc,0x1ff8,0x0ff8,0x07f0,0x03e0]),
+        Captions => ("Captions", [0,0,0x7ffe,0xffff,0xc003,0xc003,0xde7b,0xd24b,0xd043,0xd24b,0xde7b,0xc003,0xffff,0x7ffe,0,0]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn review_dial_has_full_yellow_background() {
+        let jpeg = Renderer { font: None }.render(&Face::default(), DIAL_SIZE, None,
+            Some(&LiveData::OpenCodeReviewDial { name: "Build".into() }), 0).unwrap();
+        let img = image::load_from_memory(&jpeg).unwrap().to_rgb8();
+        let yellow = img.pixels().filter(|p| p[0] > 240 && p[1] > 210 && p[2] < 20).count();
+        assert!(yellow > (DIAL_SIZE * DIAL_SIZE) as usize * 3 / 4);
+    }
 
     #[test]
     fn renders_baseline_jpeg_of_right_size() {

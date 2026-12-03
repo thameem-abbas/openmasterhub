@@ -593,6 +593,16 @@ impl std::ops::Deref for FaceWidget {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeetControl {
+    #[default]
+    Mic,
+    Camera,
+    Hand,
+    Captions,
+}
+
 /// Live data drawn on a key or the dial.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -611,16 +621,25 @@ pub enum Widget {
     Volume,
     /// MPRIS: title, artist and cover art of the active player.
     NowPlaying,
+    Meet { #[serde(default)] control: MeetControl },
     /// The Claude Code session in this slot (0 = the first in `[status] sort` order): its name and status.
     /// Empty slots show the face as configured.
     ClaudeSession {
         #[serde(default)]
         slot: u8,
     },
+    OpencodeSession {
+        #[serde(default)]
+        slot: u8,
+    },
+    OpencodeRecent {
+        #[serde(default)]
+        slot: u8,
+    },
 }
 
 impl Widget {
-    pub const ALL: [Widget; 9] = [
+    pub const ALL: [Widget; 12] = [
         Widget::Clock { format: None },
         Widget::CpuUsage,
         Widget::CpuTemp,
@@ -629,7 +648,10 @@ impl Widget {
         Widget::GpuTemp,
         Widget::Volume,
         Widget::NowPlaying,
+        Widget::Meet { control: MeetControl::Mic },
         Widget::ClaudeSession { slot: 0 },
+        Widget::OpencodeSession { slot: 0 },
+        Widget::OpencodeRecent { slot: 0 },
     ];
 
     pub fn title(&self) -> &'static str {
@@ -642,7 +664,10 @@ impl Widget {
             Self::GpuTemp => "GPU temperature",
             Self::Volume => "Volume",
             Self::NowPlaying => "Now playing",
+            Self::Meet { .. } => "Google Meet",
             Self::ClaudeSession { .. } => "Claude Code session",
+            Self::OpencodeSession { .. } => "OpenCode session",
+            Self::OpencodeRecent { .. } => "Recent OpenCode session",
         }
     }
 }
@@ -987,6 +1012,8 @@ pub enum Action {
     Session(u8),
     /// Scroll the Claude Code session keys by a page: `"next"` or `"prev"`.
     Sessions(String),
+    #[serde(rename = "opencode_sessions")]
+    OpencodeSessions(String),
 }
 
 /// A `keys` action: a combination tapped (`"ctrl+c"`, `"o@700"`) or held (`{ combo, hold }`).
@@ -1422,7 +1449,7 @@ impl Config {
             {
                 bail!("setup {name:?} does not exist");
             }
-            if let Action::Sessions(d) = action
+            if let Action::Sessions(d) | Action::OpencodeSessions(d) = action
                 && d != "next"
                 && d != "prev"
             {
@@ -1695,6 +1722,10 @@ mod tests {
         let sessions = |dir: &str| format!("[[profile]]\nname='A'\n[[profile.roller]]\nside='left'\naway={{sessions='{dir}'}}\n");
         assert!(Config::parse(&sessions("prev"), Path::new("/")).is_ok());
         assert!(Config::parse(&sessions("up"), Path::new("/")).is_err());
+        let oc = sessions("prev").replace("away={sessions", "away={opencode_sessions");
+        let cfg = Config::parse(&oc, Path::new("/")).unwrap();
+        assert_eq!(cfg.profiles[0].rollers[0].away, Some(Action::OpencodeSessions("prev".into())));
+        assert!(Config::parse(&oc.replace("prev", "up"), Path::new("/")).is_err());
         let sort = |s: &str| Config::parse(&format!("[status]\nsort='{s}'\n"), Path::new("/")).map(|c| c.status.sort);
         assert_eq!(sort("urgent").unwrap(), SessionSort::Urgent);
         assert_eq!(sort("changed").unwrap(), SessionSort::Changed);

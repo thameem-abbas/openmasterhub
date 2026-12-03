@@ -89,7 +89,7 @@ fn client(stream: Stream, controller: Sender<Msg>, snapshot: Arc<Mutex<Snapshot>
     // `pid_t` on Unix, already `u32` on Windows.
     #[allow(clippy::useless_conversion)]
     let pid = stream.peer_creds().ok().and_then(|c| c.pid()).and_then(|p| u32::try_from(p).ok());
-    let peer = Peer { pid, program: pid.and_then(crate::focus::program_name) };
+    let peer = Peer { connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed), pid, program: pid.and_then(crate::focus::program_name) };
     let (recv, send) = stream.split();
     let send = Arc::new(Mutex::new(send));
     broadcaster.add(send.clone());
@@ -112,11 +112,13 @@ fn client(stream: Stream, controller: Sender<Msg>, snapshot: Arc<Mutex<Snapshot>
     for claim in claims {
         let _ = controller.send(Msg::Release { claim });
     }
+    let _ = controller.send(Msg::OpenCodeDisconnect(peer.connection));
     log::debug!("app disconnected");
 }
 
 /// The process at the other end of a connection.
 struct Peer {
+    connection: u64,
     pid: Option<u32>,
     program: Option<String>,
 }
@@ -149,6 +151,7 @@ pub const CAPABILITIES: &[&str] = &[
 
 /// Live-surface claim ids, unique for the service's lifetime.
 static NEXT_CLAIM: AtomicU64 = AtomicU64::new(1);
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 /// Largest frame accepted (a 240×240 JPEG at high quality is ~30 KB).
 const MAX_FRAME: usize = 256 * 1024;
 
@@ -191,6 +194,15 @@ fn handle(
     let own = |claim: u64| if claims.contains(&claim) { Ok(()) } else { Err(anyhow::anyhow!("no claim {claim} on this connection")) };
     match request {
         Request::GetConfig => json(&snapshot.lock().unwrap().config_text),
+        Request::OpencodeSnapshot { sessions, recent, scope, visited } => {
+            let (reply, rx) = std::sync::mpsc::channel();
+            controller.send(Msg::OpenCodeSnapshot { owner: peer.connection, rows: sessions, recent, scope, visited, reply })?;
+            let activate = rx.recv()??;
+            if activate.is_some() {
+                log::info!("oc_select stage=response scope={scope:?} owner={} peer_pid={:?}", peer.connection, peer.pid);
+            }
+            json(serde_json::json!({ "activate": activate, "owner": peer.connection }))
+        }
         Request::GetConfigPath => json(snapshot.lock().unwrap().config_path.display().to_string()),
         Request::GetModules => json(&snapshot.lock().unwrap().modules),
         Request::GetState => json(&snapshot.lock().unwrap().state),

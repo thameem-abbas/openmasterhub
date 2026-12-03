@@ -142,7 +142,13 @@ background in the colour of its status; press it to jump to that session. Sessio
 sorted with the ones waiting for you first, and the left roller pages through more sessions
 than keys. Setup: [`docs/CLAUDE_CODE.md`](docs/CLAUDE_CODE.md).
 
+**OpenCode session keys** show live session titles and states from a designated OpenCode V2 terminal.
+Press a key to review that session; use a roller, knob or dial to page. [Set up the local TUI bridge](docs/OPENCODE_SESSIONS.md).
+
 ### Live surface for other programs
+
+Linux: [Google Meet controls](integrations/meet/README.md) adds profile-specific mic, camera,
+raised-hand and caption keys with extension-reported state.
 
 Other programs can take over keys, the dial, knobs, rollers, faders and LEDs through the
 service's local socket: they draw their own key and dial images, get the inputs, dim the

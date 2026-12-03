@@ -151,9 +151,18 @@
         {@const w = face.widget}
         {#if w.kind === 'clock'}
           <TextField label="Format" mono size="sm" value={w.format ?? ''} placeholder="%H:%M" onchange={(e) => { const v = e.currentTarget.value.trim(); onchange((f) => (f.widget = { ...f.widget!, kind: 'clock', format: v || undefined } as Widget)); }} />
-        {:else if w.kind === 'claude_session'}
-          <Select label="Session" size="sm" value={w.slot ?? 0} onchange={(n) => onchange((f) => (f.widget = { ...f.widget!, kind: 'claude_session', slot: n } as Widget))} options={Array.from({ length: 15 }, (_, n) => ({ value: n, label: `Session ${n + 1}` }))} />
+        {:else if w.kind === 'meet'}
+          <Select label="Control" size="sm" value={w.control ?? 'mic'} options={['mic', 'camera', 'hand', 'captions'].map(value => ({ value, label: value }))} onchange={(control) => onchange(f => (f.widget = { ...w, control } as Widget))} />
+          <Hint>Shows the local Meet adapter’s reported state. Pair with its matching toggle command.</Hint>
+        {:else if w.kind === 'claude_session' || w.kind === 'opencode_session' || w.kind === 'opencode_recent'}
+          <Select label="Session" size="sm" value={w.slot ?? 0} onchange={(n) => onchange((f) => (f.widget = { ...f.widget!, kind: w.kind, slot: n } as Widget))} options={Array.from({ length: w.kind === 'opencode_recent' ? 4 : 15 }, (_, n) => ({ value: n, label: `Session ${n + 1}` }))} />
+          {#if w.kind === 'opencode_recent'}
+          <Hint>One of the four most recently visited sessions in the designated terminal, newest visit first. Press to open it.</Hint>
+          {:else if w.kind === 'opencode_session'}
+          <Hint>A session from the designated OpenCode TUI bridge. A keypad press opens the displayed session for review instead of running key actions. “TUI offline” means no bridge is connected.</Hint>
+          {:else}
           <Hint>Shows the Claude Code session in that slot (waiting for you first, or as set by the sort order): its name and status colour. Pair it with the Claude action to bring the session up.</Hint>
+          {/if}
         {/if}
         <div class="refresh">
           <span class="t-body">Refresh every</span>

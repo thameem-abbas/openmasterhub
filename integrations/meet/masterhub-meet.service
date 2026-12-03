@@ -1,0 +1,12 @@
+[Unit]
+Description=OpenMasterHUB Google Meet extension adapter
+
+[Service]
+ExecStart=%h/.local/bin/masterhub-meet serve
+RuntimeDirectory=masterhub-meet
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

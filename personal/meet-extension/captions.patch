@@ -1,0 +1,114 @@
+diff --git a/README.md b/README.md
+index 7843de8..a4fb6fd 100644
+--- a/README.md
++++ b/README.md
+@@ -10,6 +10,11 @@ Developed and tested primarily on macOS 15.0, Python 3.13.0, Chrome 130, and Str
+ 
+ ## Installing
+ 
++**Captions key:** Pressing the key toggles captions only. For its status, a visible
++captions icon takes precedence. With the menu closed, **On** means captions *or*
++translation is active, as indicated by Meet’s combined button. Reading status does
++not open the menu; if neither control reports a recognizable state, no update is sent.
++
+ ### macOS / Windows
+ 
+ 1. If you're running on an Apple Silicon Mac (e.g. an M1 chip), you must have Apple's [Rosetta 2](https://support.apple.com/en-us/HT211861) installed. If you don't (or if you're not sure), open Terminal and run this command:
+diff --git a/browser-extension/event_handlers/captions_event_handler.js b/browser-extension/event_handlers/captions_event_handler.js
+index e2fc05d..8c35710 100644
+--- a/browser-extension/event_handlers/captions_event_handler.js
++++ b/browser-extension/event_handlers/captions_event_handler.js
+@@ -14,9 +14,90 @@ class CaptionsEventHandler extends IconBasedEventHandler {
+ 
+   static GetMuteStateEventName = "getCaptionsState";
+ 
+-  _controlElementSelector = () => {
+-    return document.querySelector('button[jsname="RrG0hf"]') // From approximately Feb 2026 onwards
+-      || document.querySelector('button[jsname="r8qRAd"]');  // Before Feb 2026 redesign
++  _controlElementSelector = () => [...document.querySelectorAll(
++    'button[jsname="RrG0hf"],button[jsname="r8qRAd"]'
++  )].find(button => button.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
++
++  _observedMuted = (button = this._controlElementSelector()) => {
++    // Only inspect descendants of the exact captions option. In the combined
++    // menu a check mark on the neighboring translation option is unrelated.
++    for (const icon of button?.querySelectorAll('i,[data-google-symbols-override]') || []) {
++      const symbol = icon.textContent.trim();
++      if (symbol === 'closed_caption_off') return true;
++      if (symbol === 'check' || symbol === 'closed_caption') return false;
++    }
++    return undefined;
++  }
++
++  _sendMuteState = () => {
++    let muted = this._observedMuted();
++    if (muted === undefined) {
++      // Display only: the combined trigger is pressed for captions OR translation.
++      const pressed = document.querySelector('button[aria-label="Captions and translation"]')?.getAttribute('aria-pressed');
++      if (pressed === 'true' || pressed === 'false') muted = pressed === 'false';
++    }
++    if (muted !== undefined) this._connectionManager.sendMessage({ event: 'captionsMutedState', muted });
++  }
++
++  _toggleMute = async () => {
++    if (this._pending) return;
++    this._pending = true;
++    let trigger, owner, opened = false;
++    const hover = type => trigger.dispatchEvent(new MouseEvent(type, {
++      bubbles: true, view: window, relatedTarget: document.body
++    }));
++    const pause = () => new Promise(resolve => setTimeout(resolve, 50));
++    try {
++      let button = this._controlElementSelector();
++      if (!button) {
++        trigger = document.querySelector('button[aria-label="Captions and translation"]');
++        owner = trigger?.closest('[data-content-type="6"][jsaction*="mouseenter:"]');
++        if (!owner) return;
++        if (trigger.getAttribute('aria-expanded') === 'false' && !owner.matches(':hover')) {
++          opened = true;
++          hover('mouseover');
++        }
++        const deadline = performance.now() + 2500;
++        let previous;
++        while (performance.now() < deadline) {
++          await pause();
++          if (performance.now() >= deadline) break;
++          // Opening can replace the trigger and option. Reacquire the option; the
++          // old trigger's lifetime doesn't determine whether captions can be clicked.
++          const candidate = this._controlElementSelector();
++          if (candidate?.isConnected && !candidate.disabled && candidate.getAttribute('aria-disabled') !== 'true' &&
++              this._observedMuted(candidate) !== undefined) {
++            const r = candidate.getBoundingClientRect();
++            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
++            if (candidate.contains(hit)) {
++              if (candidate === previous) { button = candidate; break; }
++              previous = candidate;
++              continue;
++            }
++          }
++          previous = undefined;
++        }
++      }
++      const before = button && this._observedMuted(button);
++      if (!button?.isConnected || button.disabled || button.getAttribute('aria-disabled') === 'true' || before === undefined) {
++        console.debug('Meet captions: no actionable captions option; no click sent');
++        return;
++      }
++      button.click();
++      // A disappearing icon is not acknowledgment. Keep the menu open until Meet
++      // shows the opposite state or we time out. Never issue a second toggle.
++      const deadline = performance.now() + 1800;
++      while (this._observedMuted() !== !before && performance.now() < deadline) await pause();
++      if (this._observedMuted() !== !before) console.debug('Meet captions: click sent; state change not observed');
++      this._sendMuteState();
++    } finally {
++      // A real pointer may have entered while Meet was creating the menu.
++      if (opened) {
++        if (!trigger.isConnected) trigger = owner.querySelector('button[aria-label="Captions and translation"]');
++        if (trigger?.isConnected && !owner.matches(':hover') && !this._controlElementSelector()?.matches(':hover')) hover('mouseout');
++      }
++      this._pending = false;
++    }
+   }
+ 
+ }

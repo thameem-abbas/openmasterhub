@@ -2363,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-core"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2371,6 +2371,7 @@ dependencies = [
  "image",
  "interprocess",
  "jiff",
+ "libc",
  "log",
  "masterhub-proto",
  "serde",
@@ -2381,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-games"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2401,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "masterhub-games-render"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "ab_glyph",
  "anyhow",
@@ -2413,11 +2414,11 @@ dependencies = [
 
 [[package]]
 name = "masterhub-proto"
-version = "2.0.0"
+version = "2.1.0"
 
 [[package]]
 name = "masterhubd"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2433,6 +2434,8 @@ dependencies = [
  "masterhub-core",
  "masterhub-proto",
  "nvml-wrapper",
+ "objc2-core-foundation",
+ "objc2-io-kit",
  "pulseaudio",
  "serde",
  "serde_json",
@@ -2777,6 +2780,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-io-kit"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33fafba39597d6dc1fb709123dfa8289d39406734be322956a69f0931c73bb15"
+dependencies = [
+ "libc",
+ "objc2-core-foundation",
+]
+
+[[package]]
 name = "objc2-io-surface"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2858,7 +2871,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "openmasterhub-app"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",

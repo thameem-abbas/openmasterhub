@@ -262,6 +262,8 @@ export interface ModuleState {
   firmware?: string;
   /** The module ignores software mode until replugged (capability `needs_replug`). */
   needs_replug?: boolean;
+  /** The firmware is older than this version, which the service needs (capability `firmware_update`). */
+  firmware_update?: string;
 }
 
 export interface HubState {
@@ -312,6 +314,7 @@ export type Capability =
   | 'widget_refresh'
   | 'identify'
   | 'needs_replug'
+  | 'firmware_update'
   | 'system_info'
   | 'preview_profile'
   | 'release_claim'

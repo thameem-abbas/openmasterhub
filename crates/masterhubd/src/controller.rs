@@ -43,10 +43,11 @@ pub enum Msg {
     Connected { info: ModuleInfo, firmware: Option<String>, commands: Sender<DeviceCmd>, needs_replug: bool },
     Disconnected { serial: String },
     Input { serial: String, report: InputReport },
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     ActiveApp(String),
     /// The focused window's title; sent just before its `ActiveApp` (and when it changes).
     /// Only the Hyprland backend sends it so far.
-    #[cfg_attr(windows, allow(dead_code))]
+    #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
     ActiveTitle(String),
     /// A validated config from the app (IPC) (already saved to disk) with its TOML text.
     ApplyConfig { config: Box<Config>, text: String },
@@ -2218,6 +2219,7 @@ impl Controller {
                     placement,
                     firmware: m.firmware.clone(),
                     needs_replug: m.needs_replug,
+                    firmware_update: m.info.kind.firmware_update(m.firmware.as_deref()).map(str::to_owned),
                 }
             })
             .collect();

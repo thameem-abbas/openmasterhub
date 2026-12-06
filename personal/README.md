@@ -22,6 +22,6 @@ restore it to `~/.config/openmasterhub/config.toml` when appropriate. Hex is an
 external prerequisite. This snapshot does not include credentials, browser
 profiles, session histories, external binaries or SSH configuration.
 
-The IPC leak fix is tracked separately in upstream PR #53 and is not included
-in this snapshot. The generic session-source design is a proposal; this branch
-retains the working custom implementation.
+Upstream main was merged on 2026-12-06, including the IPC leak fix from PR #53.
+The generic session-source design is a proposal; this branch retains the working
+custom implementation.

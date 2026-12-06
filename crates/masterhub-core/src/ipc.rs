@@ -86,6 +86,10 @@ pub struct ModuleState {
     /// The module ignores software mode until it is unplugged and plugged in again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub needs_replug: bool,
+    /// The firmware is older than this version, which the service needs: update it with the
+    /// vendor app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firmware_update: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -160,6 +164,8 @@ pub mod capability {
     pub const WIDGET_REFRESH: &str = "widget_refresh";
     pub const IDENTIFY: &str = "identify";
     pub const NEEDS_REPLUG: &str = "needs_replug";
+    /// `ModuleState::firmware_update`.
+    pub const FIRMWARE_UPDATE: &str = "firmware_update";
     pub const SYSTEM_INFO: &str = "system_info";
     pub const PREVIEW_PROFILE: &str = "preview_profile";
     pub const RELEASE_CLAIM: &str = "release_claim";
@@ -503,10 +509,27 @@ pub fn socket_name() -> Result<Name<'static>> {
 
 /// Unix socket path: `$XDG_RUNTIME_DIR/openmasterhub.sock` (a directory only the user can
 /// enter), else the user's temp directory.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn socket_path() -> std::path::PathBuf {
     let dir = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir);
     dir.join("openmasterhub.sock")
+}
+
+/// macOS: the user's private temp directory (`/var/folders/…/T/`), asked of the system rather
+/// than read from `$TMPDIR`, which a LaunchAgent and an app started from Finder need not share.
+#[cfg(target_os = "macos")]
+pub fn socket_path() -> std::path::PathBuf {
+    darwin_user_temp_dir().unwrap_or_else(std::env::temp_dir).join("openmasterhub.sock")
+}
+
+#[cfg(target_os = "macos")]
+fn darwin_user_temp_dir() -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStrExt;
+    let mut buf = [0u8; 1024];
+    // SAFETY: `buf` is valid for its length; confstr writes a NUL-terminated string into it and
+    // returns the length it needs including the NUL (0 on error).
+    let n = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, buf.as_mut_ptr().cast(), buf.len()) };
+    (n > 1 && n <= buf.len()).then(|| std::path::PathBuf::from(std::ffi::OsStr::from_bytes(&buf[..n - 1])))
 }
 
 /// Write one message as a JSON line.
@@ -744,7 +767,9 @@ mod tests {
         assert_eq!(serde_json::to_string(&s).unwrap(), old);
         let m: ModuleState = serde_json::from_str(r#"{"kind":"dial","serial":"x","socket":null,"placement":null,"firmware":null}"#).unwrap();
         assert!(!m.needs_replug);
-        assert!(!serde_json::to_string(&m).unwrap().contains("needs_replug"));
+        assert_eq!(m.firmware_update, None);
+        let json = serde_json::to_string(&m).unwrap();
+        assert!(!json.contains("needs_replug") && !json.contains("firmware_update"));
         let c = ClaimState { claim: 1, name: "x".into(), active: true, owns: Controls::default(), key_turn: 0, dial_turn: 0, priority: None, apps: vec![], pid: None, program: None };
         assert_eq!(serde_json::to_string(&c).unwrap(), r#"{"claim":1,"name":"x","active":true,"owns":{},"key_turn":0,"dial_turn":0}"#);
     }
